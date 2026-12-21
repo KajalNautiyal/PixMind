@@ -320,14 +320,16 @@ const Home = () => {
       )}
 
       {/* Review Duplicates Modal */}
-      <ReviewDuplicatesModal 
-        photoGroup={reviewPhotoGroup} 
-        onClose={() => setReviewPhotoGroup(null)}
-        onSuccess={(deletedIds) => {
-          setPhotos(prev => prev.filter(p => !deletedIds.includes(p._id)));
-          setReviewPhotoGroup(null);
-        }}
-      />
+      {reviewPhotoGroup && (
+        <ReviewDuplicatesModal 
+          photoGroup={reviewPhotoGroup} 
+          onClose={() => setReviewPhotoGroup(null)}
+          onSuccess={(deletedIds) => {
+            setPhotos(prev => prev.filter(p => !deletedIds.includes(p._id)));
+            setReviewPhotoGroup(null);
+          }}
+        />
+      )}
     </motion.div>
   );
 };

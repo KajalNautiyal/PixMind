@@ -5,14 +5,12 @@ import { photoAPI } from '../../services/api';
 import toast from 'react-hot-toast';
 
 export default function ReviewDuplicatesModal({ photoGroup, onClose, onSuccess }) {
-  // photoGroup is the primary photo, with photoGroup.duplicates array
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
   
-  // All photos in the stack
-  const allPhotos = [photoGroup, ...photoGroup.duplicates];
+  const duplicates = photoGroup?.duplicates || [];
+  const allPhotos = photoGroup ? [photoGroup, ...duplicates] : [];
   
-  // By default, select all duplicates (but keep primary unchecked)
-  const [selectedIds, setSelectedIds] = useState(photoGroup.duplicates.map(d => d._id));
+  const [selectedIds, setSelectedIds] = useState(() => duplicates.map(d => d._id));
   const [isDeleting, setIsDeleting] = useState(false);
 
   const toggleSelection = (id) => {
