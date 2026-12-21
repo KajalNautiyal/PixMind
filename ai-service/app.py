@@ -182,7 +182,7 @@ def detect_faces():
 # Run
 # ============================================================
 if __name__ == '__main__':
-    print(f"🧠 PixMind AI Service starting on port {Config.PORT}...")
+    print(f"[AI] PixMind AI Service starting on port {Config.PORT}...")
     print(f"   Health check: http://localhost:{Config.PORT}/health")
     print(f"   Privacy scan: POST http://localhost:{Config.PORT}/ai/privacy-scan")
     print(f"   Face detect:  POST http://localhost:{Config.PORT}/ai/detect-faces")
