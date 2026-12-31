@@ -1,14 +1,29 @@
 const Photo = require('../models/Photo');
+const Face = require('../models/Face');
 const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
 const md5File = require('md5-file');
+const { cloudinary, isCloudinaryConfigured } = require('../config/cloudinary');
+const { verifyVaultTokenForUser } = require('../middleware/vaultAuth');
 const { triggerAIScan } = require('./privacyFaceController');
+
+const safeUnlink = (filePath) => {
+  try {
+    if (filePath && fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  } catch (err) {
+    console.error(`Failed to delete local temp file ${filePath}:`, err.message);
+  }
+};
 
 // ===============================
 // Upload Multiple Photos
 // ===============================
 const uploadPhoto = async (req, res) => {
+  const handedOffPaths = new Set();
+
   try {
     // Check if files exist
     if (!req.files || req.files.length === 0) {
@@ -20,6 +35,7 @@ const uploadPhoto = async (req, res) => {
 
     const uploadedPhotos = [];
     const duplicatePhotos = [];
+    const useCloudinary = isCloudinaryConfigured();
 
     // Loop through uploaded files
     for (const file of req.files) {
@@ -34,33 +50,64 @@ const uploadPhoto = async (req, res) => {
 
       if (existingPhoto) {
         duplicatePhotos.push(file.originalname);
+        safeUnlink(file.path);
         console.log("Duplicate skipped:", file.originalname);
         continue;
       }
 
-      // Save photo in MongoDB
-      const photo = await Photo.create({
-        user: req.userId, // Connect to logged-in user
-        filename: file.filename,
-        url: `/uploads/${file.filename}`,
-        mimetype: file.mimetype,
-        size: file.size,
-        hash, // Save hash
-        metadata: {
-          width: metadata.width,
-          height: metadata.height,
-          camera: metadata.model || "Unknown",
-          location: "Unknown",
-        },
-        aiTags: [],
-        isArchived: false,
-        isFavorite: false,
-      });
+      let photoUrl = `/uploads/${file.filename}`;
+      let cloudinaryPublicId = null;
+      let storageProvider = 'local';
+
+      if (useCloudinary) {
+        const uploadResult = await cloudinary.uploader.upload(file.path, {
+          folder: `pixmind/users/${req.userId}`,
+          resource_type: 'image',
+          use_filename: true,
+          unique_filename: true,
+        });
+        photoUrl = uploadResult.secure_url;
+        cloudinaryPublicId = uploadResult.public_id;
+        storageProvider = 'cloudinary';
+      }
+
+      let photo;
+      try {
+        // Save photo in MongoDB
+        photo = await Photo.create({
+          user: req.userId, // Connect to logged-in user
+          filename: file.filename,
+          url: photoUrl,
+          cloudinaryPublicId,
+          storageProvider,
+          mimetype: file.mimetype,
+          size: file.size,
+          hash, // Save hash
+          metadata: {
+            width: metadata.width,
+            height: metadata.height,
+            camera: metadata.model || "Unknown",
+            location: "Unknown",
+          },
+          aiTags: [],
+          isArchived: false,
+          isFavorite: false,
+        });
+      } catch (dbErr) {
+        if (cloudinaryPublicId) {
+          await cloudinary.uploader.destroy(cloudinaryPublicId).catch(() => {});
+        }
+        safeUnlink(file.path);
+        throw dbErr;
+      }
 
       uploadedPhotos.push(photo);
 
-      // Trigger AI Scan in the background (fire and forget)
-      triggerAIScan(photo._id, req.userId);
+      // Hand local temp file to AI scan so OCR/face detection avoid extra download latency, then clean up
+      if (storageProvider === 'cloudinary') {
+        handedOffPaths.add(file.path);
+      }
+      triggerAIScan(photo._id, req.userId, storageProvider === 'cloudinary' ? file.path : null);
     }
 
     res.status(201).json({
@@ -70,6 +117,11 @@ const uploadPhoto = async (req, res) => {
       duplicates: duplicatePhotos,
     });
   } catch (error) {
+    for (const file of req.files || []) {
+      if (!handedOffPaths.has(file.path)) {
+        safeUnlink(file.path);
+      }
+    }
     console.error("Upload Error:", error);
 
     res.status(500).json({
@@ -211,20 +263,30 @@ const emptyTrash = async (req, res) => {
       return res.status(200).json({ success: true, message: "Trash is already empty" });
     }
 
-    const fs = require('fs');
-    const path = require('path');
     let deletedCount = 0;
 
     for (const photo of photos) {
-      await Photo.findByIdAndDelete(photo._id);
-      
-      try {
-        const filePath = path.join(__dirname, '..', photo.url);
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
+      // Remove associated biometric Face records and crop files before deleting photo
+      const associatedFaces = await Face.find({ photo: photo._id, user: req.userId }).select('cropFilename');
+      for (const face of associatedFaces) {
+        if (face.cropFilename) {
+          safeUnlink(path.join(__dirname, '..', 'uploads', 'faces', path.basename(face.cropFilename)));
         }
-      } catch (err) {
-        console.error(`Failed to delete file from disk: ${photo.url}`, err);
+      }
+      await Face.deleteMany({ photo: photo._id, user: req.userId });
+
+      await Photo.findByIdAndDelete(photo._id);
+
+      if (photo.cloudinaryPublicId && isCloudinaryConfigured()) {
+        try {
+          await cloudinary.uploader.destroy(photo.cloudinaryPublicId);
+        } catch (err) {
+          console.error(`Failed to delete asset from Cloudinary: ${photo.cloudinaryPublicId}`, err.message);
+        }
+      }
+
+      if (photo.url && photo.url.startsWith('/uploads/')) {
+        safeUnlink(path.join(__dirname, '..', photo.url));
       }
       deletedCount++;
     }
@@ -240,11 +302,55 @@ const emptyTrash = async (req, res) => {
 };
 
 // ===============================
+// Authenticated Local Media Delivery
+// ===============================
+const getPhotoMedia = async (req, res) => {
+  try {
+    const safeFilename = path.basename(req.params.filename || '');
+    if (!safeFilename) {
+      return res.status(400).json({ success: false, message: 'Filename is required' });
+    }
+
+    const photo = await Photo.findOne({
+      user: req.userId,
+      $or: [
+        { filename: safeFilename },
+        { url: `/uploads/${safeFilename}` },
+      ],
+    }).select('isPrivate url');
+
+    if (!photo) {
+      return res.status(404).json({ success: false, message: 'Media not found' });
+    }
+
+    if (photo.isPrivate && !verifyVaultTokenForUser(req.headers['x-vault-token'], req.userId)) {
+      return res.status(403).json({
+        success: false,
+        code: 'VAULT_PIN_REQUIRED',
+        message: 'Vault PIN verification required to view private media.',
+      });
+    }
+
+    const uploadsDir = path.resolve(__dirname, '..', 'uploads');
+    const filePath = path.resolve(uploadsDir, safeFilename);
+    if (!filePath.startsWith(uploadsDir) || !fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: 'File not found on disk' });
+    }
+
+    return res.sendFile(filePath);
+  } catch (error) {
+    console.error('Get Photo Media Error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to retrieve media' });
+  }
+};
+
+// ===============================
 // Export Controllers
 // ===============================
 module.exports = {
   uploadPhoto,
   getAllPhotos,
+  getPhotoMedia,
   deletePhotos,
   getTrashPhotos,
   restorePhotos,

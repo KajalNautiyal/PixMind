@@ -6,6 +6,7 @@ const upload = require("../middleware/upload");
 const {
   uploadPhoto,
   getAllPhotos,
+  getPhotoMedia,
   deletePhotos,
   getTrashPhotos,
   restorePhotos,
@@ -20,6 +21,9 @@ router.post("/upload", upload.array("images", 10), uploadPhoto);
 
 // Get all photos
 router.get("/", getAllPhotos);
+
+// Authenticated local media retrieval (legacy local uploads)
+router.get("/media/:filename", getPhotoMedia);
 
 // Delete photos (move to trash)
 router.post("/delete-bulk", deletePhotos);

@@ -2,11 +2,10 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Trash2, CheckCircle2 } from 'lucide-react';
 import { photoAPI } from '../../services/api';
+import AuthImage from './AuthImage';
 import toast from 'react-hot-toast';
 
 export default function ReviewDuplicatesModal({ photoGroup, onClose, onSuccess }) {
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-  
   const duplicates = photoGroup?.duplicates || [];
   const allPhotos = photoGroup ? [photoGroup, ...duplicates] : [];
   
@@ -90,8 +89,8 @@ export default function ReviewDuplicatesModal({ photoGroup, onClose, onSuccess }
                       <CheckCircle2 size={20} className={isSelected ? 'fill-current text-white' : ''} />
                     </button>
                     
-                    <img 
-                      src={`${API_URL}${photo.url}`} 
+                    <AuthImage 
+                      src={photo.url} 
                       alt="Duplicate" 
                       className="w-full h-full object-cover"
                     />

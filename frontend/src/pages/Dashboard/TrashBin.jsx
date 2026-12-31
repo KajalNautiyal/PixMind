@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Trash2, RefreshCcw, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import api from '../../services/api';
+import AuthImage from '../../components/ui/AuthImage';
 import toast from 'react-hot-toast';
 
 export default function TrashBin() {
@@ -9,8 +10,6 @@ export default function TrashBin() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedPhotoIds, setSelectedPhotoIds] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
-
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
   useEffect(() => {
     fetchTrash();
@@ -182,8 +181,8 @@ export default function TrashBin() {
                     {getDaysRemaining(photo.deletedAt)} days left
                   </span>
                   
-                  <img 
-                    src={`${API_URL}${photo.url}`} 
+                  <AuthImage 
+                    src={photo.url} 
                     alt="Trashed Item" 
                     className={`w-full h-full object-cover transition-transform duration-500 ${isSelected ? 'scale-105 opacity-80' : 'grayscale opacity-70 group-hover:grayscale-0 group-hover:opacity-100'}`}
                     loading="lazy"

@@ -43,11 +43,16 @@ const faceSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    modelVersion: {
+      type: String,
+      default: 'buffalo_l',
+    },
   },
   { timestamps: true }
 );
 
 // Index for finding faces by person
 faceSchema.index({ user: 1, personId: 1 });
+faceSchema.index({ user: 1, photo: 1 });
 
 module.exports = mongoose.model('Face', faceSchema);

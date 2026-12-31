@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShieldAlert, ShieldCheck, Lock, Unlock, Loader2, Eye, Trash2, CheckCircle2 } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, Lock, Unlock, Loader2, EyeOff, CheckCircle2 } from 'lucide-react';
 import PhotoModal from '../../components/ui/PhotoModal';
 import VaultPinPad from '../../components/ui/VaultPinPad';
-import api from '../../services/api';
+import AuthImage from '../../components/ui/AuthImage';
+import { privacyAPI } from '../../services/api';
 import toast from 'react-hot-toast';
 
 const containerVariants = {
@@ -30,51 +31,91 @@ export default function PrivacyVault() {
   // Vault PIN state
   const [isUnlocked, setIsUnlocked] = useState(false);
 
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-
-  useEffect(() => {
-    fetchData();
-    // Lock the vault automatically if they switch away from the vault tab
-    if (activeTab !== 'vault') {
-      setIsUnlocked(false);
-    }
-  }, [activeTab]);
-
-  useEffect(() => {
-    const handlePhotoDeleted = (e) => {
-      const deletedIds = e.detail; // Array of IDs
-      setAlerts(prev => prev.filter(p => !deletedIds.includes(p._id)));
-      setVault(prev => prev.filter(p => !deletedIds.includes(p._id)));
-    };
-    window.addEventListener('photoDeleted', handlePhotoDeleted);
-    return () => window.removeEventListener('photoDeleted', handlePhotoDeleted);
-  }, []);
-
-  const fetchData = async () => {
+  const fetchAlerts = async () => {
     setIsLoading(true);
     try {
-      if (activeTab === 'alerts') {
-        const res = await api.get('/privacy/alerts');
-        setAlerts(res.data.data);
-      } else {
-        const res = await api.get('/privacy/vault');
-        setVault(res.data.data);
-      }
+      const res = await privacyAPI.getAlerts();
+      setAlerts(res.data.data || []);
     } catch (error) {
-      console.error('Error fetching privacy data:', error);
+      console.error('Error fetching privacy alerts:', error);
+      toast.error('Failed to load privacy alerts');
     } finally {
       setIsLoading(false);
     }
   };
 
+  const fetchVault = async () => {
+    setIsLoading(true);
+    try {
+      const res = await privacyAPI.getVault();
+      setVault(res.data.data || []);
+    } catch (error) {
+      if (error.response?.status === 403 && error.response?.data?.code === 'VAULT_PIN_REQUIRED') {
+        sessionStorage.removeItem('pixmind_vault_token');
+        setIsUnlocked(false);
+      } else {
+        console.error('Error fetching vault:', error);
+        toast.error('Failed to load vault photos');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'alerts') {
+      sessionStorage.removeItem('pixmind_vault_token');
+      setIsUnlocked(false);
+      fetchAlerts();
+    } else if (isUnlocked) {
+      fetchVault();
+    } else {
+      setIsLoading(false);
+    }
+  }, [activeTab, isUnlocked]);
+
+  useEffect(() => {
+    const handlePhotoDeleted = (e) => {
+      const deletedIds = e.detail;
+      setAlerts((prev) => prev.filter((p) => !deletedIds.includes(p._id)));
+      setVault((prev) => prev.filter((p) => !deletedIds.includes(p._id)));
+    };
+    const handleAlertDismissed = (e) => {
+      const dismissedId = e.detail;
+      setAlerts((prev) => prev.filter((p) => p._id !== dismissedId));
+    };
+    window.addEventListener('photoDeleted', handlePhotoDeleted);
+    window.addEventListener('privacyAlertDismissed', handleAlertDismissed);
+    return () => {
+      window.removeEventListener('photoDeleted', handlePhotoDeleted);
+      window.removeEventListener('privacyAlertDismissed', handleAlertDismissed);
+      sessionStorage.removeItem('pixmind_vault_token');
+    };
+  }, []);
+
   const handleMoveToVault = async (photoId) => {
     setActionLoading(photoId);
     try {
-      await api.patch(`/privacy/${photoId}/move-to-vault`);
-      setAlerts(alerts.filter(a => a._id !== photoId));
+      await privacyAPI.moveToVault(photoId);
+      setAlerts((prev) => prev.filter((a) => a._id !== photoId));
+      window.dispatchEvent(new CustomEvent('photoVaulted', { detail: photoId }));
       toast.success('Moved to Vault');
-    } catch (error) {
+    } catch {
       toast.error('Failed to move to vault');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleDismissAlert = async (photoId) => {
+    setActionLoading(photoId);
+    try {
+      await privacyAPI.dismissAlert(photoId);
+      setAlerts((prev) => prev.filter((a) => a._id !== photoId));
+      window.dispatchEvent(new CustomEvent('privacyAlertDismissed', { detail: photoId }));
+      toast.success('Alert dismissed');
+    } catch {
+      toast.error('Failed to dismiss alert');
     } finally {
       setActionLoading(null);
     }
@@ -83,11 +124,16 @@ export default function PrivacyVault() {
   const handleRemoveFromVault = async (photoId) => {
     setActionLoading(photoId);
     try {
-      await api.patch(`/privacy/${photoId}/remove-from-vault`);
-      setVault(vault.filter(v => v._id !== photoId));
+      await privacyAPI.removeFromVault(photoId);
+      setVault((prev) => prev.filter((v) => v._id !== photoId));
       toast.success('Un-vaulted successfully');
     } catch (error) {
-      toast.error('Failed to remove from vault');
+      if (error.response?.status === 403) {
+        setIsUnlocked(false);
+        toast.error('Vault session expired. Re-enter PIN.');
+      } else {
+        toast.error('Failed to remove from vault');
+      }
     } finally {
       setActionLoading(null);
     }
@@ -183,8 +229,8 @@ export default function PrivacyVault() {
                       <div key={photo._id} className="group bg-white rounded-2xl overflow-hidden border border-rose-100 shadow-sm hover:shadow-md transition-shadow relative">
                         {/* Red overlay on image */}
                         <div className="relative aspect-square overflow-hidden bg-gray-100 cursor-pointer" onClick={() => setSelectedPhoto(photo)}>
-                          <img 
-                            src={`${API_URL}${photo.url}`} 
+                          <AuthImage 
+                            src={photo.url} 
                             alt="Sensitive Document"
                             className="w-full h-full object-cover blur-[2px] brightness-75 group-hover:blur-0 group-hover:brightness-100 transition-all duration-300"
                           />
@@ -214,6 +260,15 @@ export default function PrivacyVault() {
                           </div>
 
                           <div className="flex gap-2 mt-5">
+                            <button
+                              onClick={() => handleDismissAlert(photo._id)}
+                              disabled={actionLoading === photo._id}
+                              className="px-3 py-2 rounded-lg text-sm font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 transition-colors flex items-center gap-1.5 disabled:opacity-60"
+                              title="Dismiss alert"
+                            >
+                              <EyeOff className="w-4 h-4" />
+                              Dismiss
+                            </button>
                             <button
                               onClick={() => handleMoveToVault(photo._id)}
                               disabled={actionLoading === photo._id}
@@ -253,8 +308,8 @@ export default function PrivacyVault() {
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                     {vault.map((photo) => (
                       <div key={photo._id} className="group bg-white rounded-xl overflow-hidden border border-gray-200 shadow-sm relative aspect-square cursor-pointer" onClick={() => setSelectedPhoto(photo)}>
-                        <img 
-                          src={`${API_URL}${photo.url}`} 
+                        <AuthImage 
+                          src={photo.url} 
                           alt="Vaulted item"
                           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                         />

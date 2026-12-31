@@ -1,11 +1,11 @@
 import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Calendar, HardDrive, ShieldAlert, FileImage, ShieldCheck, ChevronLeft, ChevronRight, FileText, Trash2 } from 'lucide-react';
-import { photoAPI } from '../../services/api';
+import { X, Calendar, HardDrive, ShieldAlert, FileImage, ShieldCheck, ChevronLeft, ChevronRight, FileText, Trash2, EyeOff } from 'lucide-react';
+import { photoAPI, privacyAPI } from '../../services/api';
+import AuthImage from './AuthImage';
 import toast from 'react-hot-toast';
 
 export default function PhotoModal({ photo, onClose, onNext, onPrev, hasNext, hasPrev }) {
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
   // Handle keyboard events
   useEffect(() => {
@@ -79,8 +79,8 @@ export default function PhotoModal({ photo, onClose, onNext, onPrev, hasNext, ha
               </button>
             )}
 
-            <img 
-              src={`${API_URL}${photo.url}`} 
+            <AuthImage 
+              src={photo.url} 
               alt={photo.filename}
               className="max-w-full max-h-full object-contain relative z-10 drop-shadow-xl p-4"
             />
@@ -199,40 +199,49 @@ export default function PhotoModal({ photo, onClose, onNext, onPrev, hasNext, ha
                       ))}
                     </div>
                     
-                    {!photo.isPrivate && (
-                      <div className="mt-4 pt-4 border-t border-rose-100">
+                    {!photo.isPrivate && !photo.isDismissed && (
+                      <div className="mt-4 pt-4 border-t border-rose-100 space-y-2">
                         <p className="text-xs text-rose-600 mb-2">
                           Our AI detected sensitive info. You can secure this photo in your Privacy Vault to hide it from your main gallery.
                         </p>
                         <button 
                           onClick={async () => {
                             try {
-                              const token = localStorage.getItem('pixmind_token');
-                              const res = await fetch(`${API_URL}/api/v1/privacy/${photo._id}/move-to-vault`, {
-                                method: 'PATCH',
-                                headers: {
-                                  'Authorization': `Bearer ${token}`
-                                }
-                              });
-                              
-                              if (res.ok) {
-                                // Tell the parent (Home.jsx) to remove it from the list
+                              const res = await privacyAPI.moveToVault(photo._id);
+                              if (res.data.success) {
                                 window.dispatchEvent(new CustomEvent('photoVaulted', { detail: photo._id }));
-                                alert('Photo secured in Vault successfully!');
+                                toast.success('Photo secured in Vault successfully!');
                                 onClose();
                               } else {
-                                const data = await res.json();
-                                alert(`Failed: ${data.message || 'Server error'}`);
+                                toast.error(`Failed: ${res.data.message || 'Server error'}`);
                               }
                             } catch (error) {
                               console.error('Failed to move to vault', error);
-                              alert('Network error. Failed to move to vault.');
+                              toast.error(error.response?.data?.message || 'Failed to move to vault.');
                             }
                           }}
                           className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2 rounded-xl text-sm font-medium transition-colors flex items-center justify-center gap-2 shadow-md shadow-slate-900/20"
                         >
                           <ShieldAlert size={16} />
                           Move to Secure Vault
+                        </button>
+                        <button
+                          onClick={async () => {
+                            try {
+                              const res = await privacyAPI.dismissAlert(photo._id);
+                              if (res.data.success) {
+                                window.dispatchEvent(new CustomEvent('privacyAlertDismissed', { detail: photo._id }));
+                                toast.success('Privacy alert dismissed');
+                                onClose();
+                              }
+                            } catch {
+                              toast.error('Failed to dismiss alert');
+                            }
+                          }}
+                          className="w-full bg-white hover:bg-gray-50 text-gray-600 border border-gray-200 py-2 rounded-xl text-sm font-medium transition-colors flex items-center justify-center gap-2"
+                        >
+                          <EyeOff size={15} />
+                          Dismiss Alert
                         </button>
                       </div>
                     )}

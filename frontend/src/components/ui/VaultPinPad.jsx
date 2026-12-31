@@ -108,9 +108,11 @@ export default function VaultPinPad({ onUnlocked }) {
   const submitVerify = async (enteredPin) => {
     try {
       setLoading(true);
-      await api.post('/auth/verify-vault-pin', { pin: enteredPin });
-      
-      // Store unlock time in sessionStorage so it stays unlocked for this session (or 15 mins)
+      const res = await api.post('/auth/verify-vault-pin', { pin: enteredPin });
+      const vaultToken = res.data?.data?.vaultToken;
+      if (vaultToken) {
+        sessionStorage.setItem('pixmind_vault_token', vaultToken);
+      }
       sessionStorage.setItem('vaultUnlocked', Date.now().toString());
       onUnlocked();
     } catch (err) {

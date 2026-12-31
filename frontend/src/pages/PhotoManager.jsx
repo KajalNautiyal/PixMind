@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getPhotos } from "../services/photoService";
+import AuthImage from "../components/ui/AuthImage";
 
 export default function PhotoManager() {
   const [photos, setPhotos] = useState([]);
@@ -52,13 +53,10 @@ export default function PhotoManager() {
                   </span>
                 )}
 
-                <img
-                  src={`http://localhost:5000${photo.url}`}
+                <AuthImage
+                  src={photo.url}
                   alt={photo.filename}
                   className="w-full h-44 object-cover rounded-lg"
-                  onError={(e) => {
-                    console.log("Image failed:", e.target.src);
-                  }}
                 />
               </div>
 

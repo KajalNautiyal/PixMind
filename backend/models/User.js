@@ -40,6 +40,14 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    biometricConsent: {
+      type: Boolean,
+      default: true,
+    },
+    biometricConsentUpdatedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

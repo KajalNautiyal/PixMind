@@ -51,6 +51,10 @@ const resetPasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 
+const vaultPinSchema = z.object({
+  pin: z.string().regex(/^\d{4}$/, 'PIN must be exactly 4 digits'),
+});
+
 /**
  * Middleware factory — validates request body against a Zod schema
  */
@@ -76,4 +80,4 @@ const validate = (schema) => (req, res, next) => {
   }
 };
 
-module.exports = { validate, registerSchema, loginSchema, otpSchema, resendOTPSchema, forgotPasswordSchema, resetPasswordSchema };
+module.exports = { validate, registerSchema, loginSchema, otpSchema, resendOTPSchema, forgotPasswordSchema, resetPasswordSchema, vaultPinSchema };

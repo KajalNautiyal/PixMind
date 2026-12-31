@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { generateOTP, sendOTPEmail } = require('../utils/mailer');
+const { signVaultToken } = require('../middleware/vaultAuth');
 
 /**
  * POST /api/v1/auth/register
@@ -244,6 +245,7 @@ const getMe = async (req, res) => {
         name: user.name,
         email: user.email,
         profilePic: user.profilePic,
+        biometricConsent: user.biometricConsent !== false,
         createdAt: user.createdAt,
       },
     });
@@ -359,14 +361,18 @@ const resetPassword = async (req, res) => {
 const setVaultPin = async (req, res) => {
   try {
     const { pin } = req.body;
-    if (!pin || String(pin).length !== 4 || isNaN(pin)) {
-      return res.status(400).json({ success: false, message: 'Invalid 4-digit PIN' });
+    if (!pin || !/^\d{4}$/.test(String(pin))) {
+      return res.status(400).json({ success: false, message: 'PIN must be exactly 4 digits' });
     }
 
     const bcrypt = require('bcrypt');
     const hashedPin = await bcrypt.hash(String(pin), 10);
 
     const user = await User.findById(req.userId);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
     user.vaultPin = hashedPin;
     await user.save();
 
@@ -378,17 +384,20 @@ const setVaultPin = async (req, res) => {
 
 /**
  * POST /api/v1/auth/verify-vault-pin
- * Verify the Vault PIN (bcrypt compare)
+ * Verify the Vault PIN (bcrypt compare) and issue a short-lived vault session token
  */
 const verifyVaultPin = async (req, res) => {
   try {
     const { pin } = req.body;
-    if (!pin || String(pin).length !== 4 || isNaN(pin)) {
+    if (!pin || !/^\d{4}$/.test(String(pin))) {
       return res.status(400).json({ success: false, message: 'Invalid PIN format' });
     }
 
     const user = await User.findById(req.userId).select('+vaultPin');
-    
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
     if (!user.vaultPin) {
       return res.status(400).json({ success: false, message: 'Vault PIN not set' });
     }
@@ -400,7 +409,12 @@ const verifyVaultPin = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Incorrect PIN' });
     }
 
-    res.status(200).json({ success: true, message: 'PIN verified' });
+    const vaultToken = signVaultToken(req.userId);
+    res.status(200).json({
+      success: true,
+      message: 'PIN verified',
+      data: { vaultToken, expiresIn: 900 },
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Verification failed', error: error.message });
   }

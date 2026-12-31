@@ -4,6 +4,7 @@ import { Sparkles, ShieldAlert, Image as ImageIcon, UploadCloud, ArrowRight, Che
 import { useNavigate } from 'react-router-dom';
 import PhotoModal from '../../components/ui/PhotoModal';
 import ReviewDuplicatesModal from '../../components/ui/ReviewDuplicatesModal';
+import AuthImage from '../../components/ui/AuthImage';
 import { photoAPI } from '../../services/api';
 import toast from 'react-hot-toast';
 
@@ -18,7 +19,7 @@ const Home = () => {
   const [selectedPhotoIds, setSelectedPhotoIds] = useState([]);
   const [isDeletingBulk, setIsDeletingBulk] = useState(false);
   
-  const privacyAlertsCount = photos.filter(p => p.privacyFindings && p.privacyFindings.length > 0).length;
+  const privacyAlertsCount = photos.filter(p => p.privacyFindings && p.privacyFindings.length > 0 && !p.isDismissed).length;
 
   useEffect(() => {
     const stored = localStorage.getItem("pixmind_user");
@@ -46,9 +47,18 @@ const Home = () => {
     };
     window.addEventListener('photoVaulted', handlePhotoVaulted);
 
+    const handleAlertDismissed = (e) => {
+      const dismissedPhotoId = e.detail;
+      setPhotos((prev) =>
+        prev.map((p) => (p._id === dismissedPhotoId ? { ...p, isDismissed: true } : p))
+      );
+    };
+    window.addEventListener('privacyAlertDismissed', handleAlertDismissed);
+
     return () => {
       window.removeEventListener('photoUploaded', handlePhotoUploaded);
       window.removeEventListener('photoVaulted', handlePhotoVaulted);
+      window.removeEventListener('privacyAlertDismissed', handleAlertDismissed);
     };
   }, []);
 
@@ -70,8 +80,6 @@ const Home = () => {
       setIsLoading(false);
     }
   };
-
-  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
   const itemVariants = {
     hidden: { opacity: 0, y: 10 },
@@ -253,8 +261,8 @@ const Home = () => {
                     </div>
                   )}
                   
-                  <img 
-                    src={`${API_URL}${photoGroup.url}`} 
+                  <AuthImage 
+                    src={photoGroup.url} 
                     alt="Memory" 
                     className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 ${isSelected ? 'scale-105 opacity-90' : ''}`}
                     loading="lazy"

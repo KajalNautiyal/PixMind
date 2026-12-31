@@ -2,7 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { register, verifyOTP, resendOTP, login, getMe, forgotPassword, resetPassword, setVaultPin, verifyVaultPin, checkVaultPinStatus } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
-const { validate, registerSchema, loginSchema, otpSchema, resendOTPSchema, forgotPasswordSchema, resetPasswordSchema } = require('../middleware/validate');
+const { validate, registerSchema, loginSchema, otpSchema, resendOTPSchema, forgotPasswordSchema, resetPasswordSchema, vaultPinSchema } = require('../middleware/validate');
 
 const router = express.Router();
 
@@ -43,8 +43,8 @@ router.post('/reset-password', authLimiter, validate(resetPasswordSchema), reset
 
 // Protected routes
 router.get('/me', protect, getMe);
-router.post('/set-vault-pin', protect, setVaultPin);
-router.post('/verify-vault-pin', protect, pinLimiter, verifyVaultPin);
+router.post('/set-vault-pin', protect, pinLimiter, validate(vaultPinSchema), setVaultPin);
+router.post('/verify-vault-pin', protect, pinLimiter, validate(vaultPinSchema), verifyVaultPin);
 router.get('/vault-pin-status', protect, checkVaultPinStatus);
 
 module.exports = router;
