@@ -14,6 +14,8 @@ import Home from './pages/Dashboard/Home';
 import PhotoManager from "./pages/PhotoManager";
 import PrivacyVault from './pages/Dashboard/PrivacyVault';
 import TrashBin from './pages/Dashboard/TrashBin';
+import People from './pages/Dashboard/People';
+import Search from './pages/Dashboard/Search';
 
 import { Toaster } from 'react-hot-toast';
 
@@ -44,6 +46,8 @@ function App() {
         <Route element={<DashboardLayout />}>
           <Route index element={<Home />} />
           <Route path="photos" element={<PhotoManager />} />
+          <Route path="people" element={<People />} />
+          <Route path="search" element={<Search />} />
           <Route path="privacy" element={<PrivacyVault />} />
           <Route path="trash" element={<TrashBin />} />
         </Route>

@@ -13,6 +13,7 @@ const authRoutes = require('./routes/auth');
 const photoRoutes = require('./routes/photo');
 const privacyRoutes = require('./routes/privacy');
 const faceRoutes = require('./routes/face');
+const searchRoutes = require('./routes/search');
 
 const app = express();
 
@@ -49,9 +50,9 @@ app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/photos', photoRoutes);
 app.use('/api/v1/privacy', privacyRoutes);
 app.use('/api/v1/faces', faceRoutes);
+app.use('/api/v1/search', searchRoutes);
 
-// Serve uploads folder statically so frontend can display images
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Media files are served through authenticated, ownership-checked API routes instead of public static /uploads
 
 // 404 handler
 app.use((req, res) => {

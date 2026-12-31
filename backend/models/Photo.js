@@ -15,6 +15,15 @@ const photoSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    cloudinaryPublicId: {
+      type: String,
+      default: null,
+    },
+    storageProvider: {
+      type: String,
+      enum: ['local', 'cloudinary'],
+      default: 'local',
+    },
     mimetype: {
       type: String,
       required: true,
@@ -34,6 +43,24 @@ const photoSchema = new mongoose.Schema(
       location: String,
     },
     aiTags: [String],
+    detectedObjects: [
+      {
+        label: String,
+        confidence: Number,
+      },
+    ],
+    clipEmbedding: {
+      type: [Number],
+      select: false,
+    },
+    searchModelVersion: {
+      type: String,
+      default: null,
+    },
+    searchIndexed: {
+      type: Boolean,
+      default: false,
+    },
     isArchived: {
       type: Boolean,
       default: false,

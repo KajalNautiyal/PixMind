@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Logo } from '../components/ui/Logo';
 import { Button } from '../components/ui/Button';
@@ -15,6 +15,7 @@ import {
   Menu, 
   X,
   User,
+  Users,
   Trash2
 } from 'lucide-react';
 
@@ -38,8 +39,16 @@ const SidebarLink = ({ to, icon: Icon, label, onClick }) => (
 
 const DashboardLayout = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [headerQuery, setHeaderQuery] = useState(searchParams.get('q') || '');
+
+  const handleHeaderSearch = (e) => {
+    e.preventDefault();
+    const trimmed = headerQuery.trim();
+    navigate(trimmed ? `/dashboard/search?q=${encodeURIComponent(trimmed)}` : '/dashboard/search');
+  };
   
   // Safely parse user data
   let user = { name: 'User', email: '' };
@@ -86,6 +95,7 @@ const DashboardLayout = () => {
             <div className="px-3 mb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">Library</div>
             <div className="space-y-1">
               <SidebarLink to="/dashboard" icon={ImageIcon} label="Home" onClick={() => setIsSidebarOpen(false)} />
+              <SidebarLink to="/dashboard/people" icon={Users} label="People" onClick={() => setIsSidebarOpen(false)} />
               <SidebarLink to="/dashboard/search" icon={Search} label="AI Search" onClick={() => setIsSidebarOpen(false)} />
               <SidebarLink to="/dashboard/albums" icon={FolderOpen} label="Albums" onClick={() => setIsSidebarOpen(false)} />
               <SidebarLink to="/dashboard/memories" icon={Clock} label="Memories" onClick={() => setIsSidebarOpen(false)} />
@@ -139,15 +149,17 @@ const DashboardLayout = () => {
               <Menu size={20} />
             </button>
             
-            {/* Global Search Bar Placeholder */}
-            <div className="hidden md:flex items-center max-w-md w-full relative">
-              <Search className="absolute left-3 text-gray-400" size={18} />
+            {/* Global Search Bar */}
+            <form onSubmit={handleHeaderSearch} className="hidden md:flex items-center max-w-md w-full relative">
+              <Search className="absolute left-3 text-gray-400 pointer-events-none" size={18} />
               <input 
                 type="text" 
+                value={headerQuery}
+                onChange={(e) => setHeaderQuery(e.target.value)}
                 placeholder="Ask anything about your photos..." 
-                className="w-full h-10 pl-10 pr-4 bg-gray-100 border-transparent rounded-full text-sm focus:bg-white focus:border-[#6c5ce7] focus:ring-2 focus:ring-[#6c5ce7]/20 outline-none transition-all"
+                className="w-full h-10 pl-10 pr-4 bg-gray-100 border border-transparent rounded-full text-sm focus:bg-white focus:border-[#6c5ce7] focus:ring-2 focus:ring-[#6c5ce7]/20 outline-none transition-all"
               />
-            </div>
+            </form>
           </div>
 
           <motion.div

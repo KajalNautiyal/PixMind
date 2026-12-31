@@ -8,6 +8,8 @@ insightface
 onnxruntime
 scikit-learn
 Pillow
+open-clip-torch
+ultralytics
 pytest
 ruff
 black
