@@ -63,3 +63,6 @@ strix_tools/
 # Root level package files (not needed)
 /package.json
 /package-lock.json
+
+# Private historical project context notes
+project-context/
